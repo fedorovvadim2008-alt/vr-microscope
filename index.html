@@ -128,6 +128,24 @@
       <a-plane class="btn" id="vrNext" position="0.45 1.75 0" width="0.8" height="0.25"></a-plane>
       <a-plane class="btn" id="vrQuizBtn" position="-0.45 1.45 0" width="0.8" height="0.25"></a-plane>
       <a-plane class="btn" id="vrSrcBtn" position="0.45 1.45 0" width="0.8" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrRotL" position="-0.66 1.15 0" width="0.36" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrRotR" position="-0.22 1.15 0" width="0.36" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrZoomIn" position="0.22 1.15 0" width="0.36" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrZoomOut" position="0.66 1.15 0" width="0.36" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrGazeBtn" position="0 0.85 0" width="1.7" height="0.25"></a-plane>
+    </a-entity>
+    <!-- Меню частей справа: работает и взглядом, и лучом -->
+    <a-entity position="2.0 0 -2.7" rotation="0 -28 0">
+      <a-plane id="vrPHead" position="0 2.7 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP0" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP1" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP2" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP3" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP4" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP5" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP6" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP7" position="0 -100 0" width="1.0" height="0.2"></a-plane>
+      <a-plane class="btn" id="vrP8" position="0 -100 0" width="1.0" height="0.2"></a-plane>
     </a-entity>
     <!-- Викторина в VR: появляется по центру, пока открыта -->
     <a-entity id="vrQuiz" position="0 -100 -1.9">
@@ -139,13 +157,16 @@
       <a-plane class="btn" id="vrQNext" position="0 0.16 0" width="1.0" height="0.24"></a-plane>
       <a-plane class="btn" id="vrQClose" position="1.2 2.6 0" width="0.3" height="0.3"></a-plane>
     </a-entity>
-    <a-plane class="btn" id="vrInfo" position="2.1 -100 -2.6" rotation="0 -25 0" width="1.5" height="1.03"></a-plane>
+    <a-plane id="vrInfo" position="0 -100 -2.2" width="1.46" height="1.0"></a-plane>
+    <a-plane class="btn" id="vrInfoX" position="0.58 -100 -2.19" width="0.26" height="0.26"></a-plane>
   </a-entity>
 
   <!-- rig: камера и контроллеры. Его поворачивает мышь, ходит левый стик -->
   <a-entity id="rig">
   <a-entity id="cam" camera look-controls="mouseEnabled: false; touchEnabled: false" position="0 1.6 0">
-    <a-cursor raycaster="objects: .btn" color="#f2b94b"></a-cursor>
+    <a-cursor id="gaze" raycaster="objects: .btn" color="#f2b94b" fuse="false" fuse-timeout="1400"
+      animation__fuse="property: scale; startEvents: fusing; easing: linear; dur: 1400; from: 1 1 1; to: 0.25 0.25 0.25"
+      animation__leave="property: scale; startEvents: mouseleave; easing: linear; dur: 150; to: 1 1 1"></a-cursor>
     <a-sphere id="fade" radius="0.5" segments-width="8" segments-height="6"
       material="shader: flat; side: back; color: #020812; opacity: 0; transparent: true; depthTest: false"></a-sphere>
   </a-entity>
@@ -170,7 +191,7 @@
     <ul class="how">
       <li><b>Компьютер.</b> Тяни по модели, чтобы вращать её, по пустому месту, чтобы осмотреться. Колесо мыши приближает. Нажми на часть, чтобы прочитать о ней.</li>
       <li><b>Телефон.</b> Тяни пальцем по модели, двумя пальцами приближай, нажимай на части.</li>
-      <li><b>VR-шлем.</b> Курок нажимает на часть. Зажми курок и води рукой, чтобы вращать модель. Левый стик ходит, правый вращает и приближает.</li>
+      <li><b>VR-шлем.</b> Курок нажимает на часть. Зажми курок и води рукой, чтобы вращать модель. Левый стик ходит, правый вращает и приближает. Без контроллеров: наведи точку в центре на кнопку и подожди секунду.</li>
     </ul>
     <div class="load"><div class="bar"><i id="startBar"></i></div><span id="startNote">Загрузка моделей: 0 из 5</span></div>
     <button class="main big" id="startBtn" disabled>Начать</button>
@@ -537,10 +558,12 @@ scene.addEventListener("enter-vr", () => {
   startApp();
   document.body.classList.add("in-vr");
   $("vrUI").object3D.position.y = 0;
+  setTimeout(() => { if (!pads && scene.is("vr-mode")) setGaze(true); }, 1500);   // контроллеров нет: включаем взгляд
 });
 scene.addEventListener("exit-vr", () => {
   document.body.classList.remove("in-vr");
   $("vrUI").object3D.position.y = -100;
+  setGaze(false);
 });
 
 /* Текст для VR рисуется на canvas: так работают русские буквы */
@@ -584,7 +607,7 @@ function drawVR(L) {
       g.fillStyle = k === i ? "#f2b94b" : "#93a9b6"; g.font = "26px system-ui, sans-serif"; g.fillText(lv.short, x, y + 44);
     });
     g.fillStyle = "#93a9b6"; g.font = "28px system-ui, sans-serif";
-    g.fillText("Нажми на часть · Изучено " + seen.size + " из " + TOTAL, w / 2, 330);
+    g.fillText("Части справа · Изучено " + seen.size + " из " + TOTAL, w / 2, 330);
   }));
 }
 function drawButton(el, label, bg, fg) {
@@ -706,7 +729,9 @@ function select(part) {
   markSeen(part);
   tone(660, 0.14, "sine", 0.12);
   drawInfoVR(part);
-  $("vrInfo").object3D.position.y = 1.8;
+  $("vrInfo").object3D.position.y = 0.3;
+  $("vrInfoX").object3D.position.y = 0.66;
+  drawPartsVR(LEVELS[i]);
   const pos = part.pos || part._pos;
   if (pos && current) focusPart(pos);
 }
@@ -717,6 +742,8 @@ function deselect() {
   $("info").hidden = true;
   [...$("parts").children].forEach(c => c.classList.remove("on"));
   $("vrInfo").object3D.position.y = -100;
+  $("vrInfoX").object3D.position.y = -100;
+  drawPartsVR(LEVELS[i]);
 }
 // поворачиваем модель так, чтобы выбранная метка оказалась лицом к зрителю
 function focusPart(pos) {
@@ -734,7 +761,7 @@ function drawInfoVR(part) {
     g.fillStyle = "#e9f1f5"; g.font = "42px system-ui, sans-serif";
     wrapText(g, part.text, 56, 200, w - 112, 58);
     g.fillStyle = "#93a9b6"; g.font = "32px system-ui, sans-serif";
-    g.fillText("Нажми на панель, чтобы закрыть", 56, h - 48);
+    g.fillText("Закрыть: кнопка × справа вверху", 56, h - 48);
   }));
 }
 
@@ -1006,6 +1033,7 @@ function markSeen(part) {
   updateProgress();
   [...$("parts").children].forEach(c => { if (c.dataset.t === part.title) c.classList.add("seen"); });
   drawVR(L);
+  drawPartsVR(L);
 }
 
 /* ===== Стартовый экран и предзагрузка моделей ===== */
@@ -1194,6 +1222,66 @@ $("vrQuizBtn").addEventListener("click", quizOpen);
 $("vrSrcBtn").addEventListener("click", openSources);
 drawButton($("vrQuizBtn"), "Викторина", "#1d3345", "#e9f1f5");
 drawButton($("vrSrcBtn"), "Источники", "#1d3345", "#e9f1f5");
+/* ===== VR без контроллеров: взгляд, меню частей, кнопки вращения и приближения ===== */
+let gaze = false, pads = 0;
+const sq = (el, w, h, draw) => setTex(el, makeCanvas(w, h, draw));
+function btnLabel(el, label, size) {
+  sq(el, 288, 200, (g, w, h) => {
+    roundRect(g, w, h, 40, "#1d3345");
+    g.textAlign = "center"; g.fillStyle = "#e9f1f5"; g.font = "600 " + size + "px system-ui, sans-serif"; g.fillText(label, w / 2, h / 2 + size * 0.33);
+  });
+}
+function drawGazeBtn() {
+  sq($("vrGazeBtn"), 1088, 160, (g, w, h) => {
+    roundRect(g, w, h, 40, gaze ? "#f2b94b" : "#1d3345");
+    g.textAlign = "center"; g.fillStyle = gaze ? "#1b1405" : "#e9f1f5"; g.font = "600 58px system-ui, sans-serif";
+    g.fillText("Управление взглядом: " + (gaze ? "вкл" : "выкл"), w / 2, 104);
+  });
+}
+function setGaze(on) {
+  gaze = on;
+  $("gaze").setAttribute("cursor", "fuse", on);
+  $("gaze").setAttribute("raycaster", "objects", on ? ".btn, .pin" : ".btn");
+  drawGazeBtn();
+}
+["ctrlL", "ctrlR"].forEach(id => {
+  $(id).addEventListener("controllerconnected", () => { pads++; if (gaze && scene.is("vr-mode")) setGaze(false); });
+  $(id).addEventListener("controllerdisconnected", () => { pads = Math.max(0, pads - 1); });
+});
+$("vrGazeBtn").addEventListener("click", () => setGaze(!gaze));
+
+function drawPartsVR(L) {
+  const parts = L.parts || [];
+  sq($("vrPHead"), 640, 128, (g, w, h) => {
+    g.textAlign = "left"; g.fillStyle = "#f2b94b"; g.font = "600 44px Georgia, serif"; g.fillText("Части уровня", 8, 84);
+  });
+  for (let k = 0; k < 9; k++) {
+    const el = $("vrP" + k);
+    if (k >= parts.length) { el.object3D.position.y = -100; continue; }
+    el.object3D.position.y = 2.45 - 0.235 * k;
+    const on = selected === parts[k], done = seen.has(i + ":" + parts[k].title);
+    sq(el, 640, 128, (g, w, h) => {
+      roundRect(g, w, h, 28, on ? "#f2b94b" : "#1d3345");
+      g.textAlign = "left"; g.fillStyle = on ? "#1b1405" : "#e9f1f5"; g.font = "600 40px system-ui, sans-serif";
+      g.fillText((done ? "✓ " : "") + parts[k].title, 28, 80);
+    });
+  }
+}
+for (let k = 0; k < 9; k++) $("vrP" + k).addEventListener("click", () => { const p = (LEVELS[i].parts || [])[k]; if (p) select(p); });
+
+function rotateBy(a) { const from = spin.y; idleUntil = performance.now() + 2500; tween(400, t => { spin.y = from + a * ease.out(t); }); }
+btnLabel($("vrRotL"), "‹", 120); btnLabel($("vrRotR"), "›", 120); btnLabel($("vrZoomIn"), "+", 110); btnLabel($("vrZoomOut"), "−", 110);
+$("vrRotL").addEventListener("click", () => rotateBy(-0.8));
+$("vrRotR").addEventListener("click", () => rotateBy(0.8));
+$("vrZoomIn").addEventListener("click", () => zoomBy(-0.5));
+$("vrZoomOut").addEventListener("click", () => zoomBy(0.5));
+sq($("vrInfoX"), 160, 160, (g, w, h) => {
+  roundRect(g, w, h, 40, "#1d3345");
+  g.textAlign = "center"; g.fillStyle = "#e9f1f5"; g.font = "600 100px system-ui, sans-serif"; g.fillText("×", w / 2, 112);
+});
+$("vrInfoX").addEventListener("click", deselect);
+drawGazeBtn();
+
 updateProgress();
 
 show(0);
