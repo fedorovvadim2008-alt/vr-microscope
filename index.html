@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Мир микроскопа — путешествие вглубь в VR</title>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #08141f;
+    --panel: rgba(8, 20, 31, .82);
+    --text: #e9f1f5;
+    --muted: #93a9b6;
+    --amber: #f2b94b;
+    --line: rgba(233, 241, 245, .18);
+  }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .ui { forced-color-adjust: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 16px;
+    display: flex; justify-content: center; pointer-events: none; }
+  .card { pointer-events: auto; width: min(560px, 100%); box-sizing: border-box;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; backdrop-filter: blur(6px); }
+  .scale { margin: 0 0 4px; color: var(--amber); font-size: .9rem; }
+  h1 { margin: 0 0 8px; font: 600 1.6rem/1.2 "Iowan Old Style", Georgia, serif; }
+  p.desc { margin: 0 0 14px; line-height: 1.5; color: var(--text); max-width: 60ch; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  /* шкала масштаба: порядок размера от метра до атома */
+  .dots { display: flex; flex: 1; min-width: 220px; max-width: 300px; }
+  .tick { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; font-size: .68rem; color: var(--muted); }
+  .tick i { width: 9px; height: 9px; border-radius: 50%; background: #1d3345; border: 1px solid var(--line); z-index: 1; }
+  .tick::before { content: ""; position: absolute; top: 5px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  .tick:first-child::before { display: none; }
+  .tick.past::before, .tick.on::before { background: var(--amber); }
+  .tick.past i, .tick.on i { background: var(--amber); border-color: var(--amber); }
+  .tick.on i { box-shadow: 0 0 0 4px rgba(242, 185, 75, .25); }
+  .tick.on b { color: var(--amber); }
+  .tick b { font-weight: 400; margin-top: 5px; white-space: nowrap; }
+  .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  button.on { background: var(--amber); color: #1b1405; border-color: var(--amber); }
+  button { font: inherit; color: var(--text); background: transparent; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; }
+  button.main { background: var(--amber); color: #1b1405; border-color: var(--amber); font-weight: 600; }
+  button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .hint { margin: 10px 0 0; font-size: .8rem; color: var(--muted); }
+  .card { transition: opacity .3s; }
+  body.busy .card { opacity: .35; pointer-events: none; }
+  .parts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .parts[hidden] { display: none; }
+  .chip { padding: 6px 10px; font-size: .85rem; border-radius: 999px; }
+  .chip.on { background: var(--amber); color: #1b1405; border-color: var(--amber); }
+  .info { forced-color-adjust: none; position: fixed; top: 16px; right: 16px; z-index: 11;
+    width: min(320px, calc(100% - 32px)); box-sizing: border-box; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; backdrop-filter: blur(6px); }
+  .info[hidden] { display: none; }
+  .info h2 { margin: 0 28px 6px 0; font: 600 1.15rem/1.2 "Iowan Old Style", Georgia, serif; color: var(--amber); }
+  .info p { margin: 0; line-height: 1.5; white-space: pre-line; }
+  .info .x { position: absolute; top: 6px; right: 6px; padding: 0 10px; font-size: 1.4rem; line-height: 1.3; border: none; }
+  a-scene canvas { touch-action: none; }
+  body.in-vr .info { display: none; }
+  body.in-vr .ui { display: none; }
+  @media (max-width: 480px) { h1 { font-size: 1.3rem; } .card { padding: 14px; } }
+
+  button:disabled { opacity: .5; cursor: default; }
+  .chip.seen::after { content: " ✓"; color: var(--amber); }
+  .chip.on.seen::after { color: #1b1405; }
+  .tools { forced-color-adjust: none; position: fixed; top: 16px; left: 16px; z-index: 11; display: flex; flex-wrap: wrap; gap: 8px;
+    max-width: calc(100% - 32px); }
+  .tools button, .tools .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px;
+    font-size: .88rem; backdrop-filter: blur(6px); color: var(--text); }
+  .tools .pill { color: var(--amber); }
+  .modal, .start { forced-color-adjust: none; position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+    padding: 16px; box-sizing: border-box; background: rgba(2, 8, 18, .62); backdrop-filter: blur(4px); }
+  .start { z-index: 50; background: rgba(2, 8, 18, .8); }
+  .modal[hidden] { display: none; }
+  .panel { position: relative; width: min(580px, 100%); max-height: 92vh; overflow: auto; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; box-sizing: border-box; }
+  .panel .x { position: absolute; top: 8px; right: 10px; border: none; font-size: 1.5rem; line-height: 1.2; padding: 0 10px; }
+  .panel h1 { font-size: 2rem; margin: 0 0 10px; }
+  .panel h2 { margin: 0 0 8px; font: 600 1.35rem/1.3 "Iowan Old Style", Georgia, serif; }
+  .kicker { color: var(--amber); font-size: .85rem; margin: 0 0 6px; letter-spacing: .04em; }
+  .lead { line-height: 1.55; margin: 0 0 12px; }
+  .how { padding-left: 18px; line-height: 1.5; margin: 0 0 14px; color: var(--text); }
+  .how li { margin-bottom: 6px; }
+  .muted { color: var(--muted); font-size: .85rem; margin: 10px 0 0; }
+  .load .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
+  .load .bar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .2s; }
+  .load span { color: var(--muted); font-size: .85rem; }
+  .big { padding: 12px 30px; font-size: 1.05rem; margin-top: 14px; }
+  .answers { display: grid; gap: 8px; margin: 14px 0; }
+  .ans { text-align: left; padding: 11px 14px; border-radius: 10px; }
+  .ans.ok { background: #1f6b4a; border-color: #2c9a6a; }
+  .ans.bad { background: #7a2a2a; border-color: #b04a4a; }
+  .ans:disabled { opacity: 1; }
+  .feedback { min-height: 3.2em; margin: 0 0 10px; line-height: 1.5; }
+  .qbtns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .srclist { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+  .srclist li { display: grid; gap: 2px; }
+  .srclist span { color: var(--muted); font-size: .92rem; line-height: 1.4; }
+  .waiting { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 45; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; }
+  .waiting[hidden] { display: none; }
+  #loadbar { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--amber); z-index: 60; transition: width .2s, opacity .6s; }
+  body.started .start { display: none; }
+  body.in-vr .start, body.in-vr .modal, body.in-vr .tools, body.in-vr .waiting { display: none; }
+  @media (max-width: 700px) { .info { top: 64px; } .panel { padding: 18px 16px; } }
+</style>
+</head>
+<body>
+
+<a-scene vr-mode-ui="enabled: true" renderer="colorManagement: true">
+  <a-sky id="sky" color="#08141f"></a-sky>
+  <a-light type="ambient" color="#aab8c2" intensity="0.8"></a-light>
+  <a-light type="directional" color="#fff" intensity="1" position="1 3 2"></a-light>
+
+  <!-- Модель уровня (JS подставляет нужную) -->
+  <a-entity id="stage" position="0 1.8 -3"></a-entity>
+
+  <!-- Панель для режима VR -->
+  <!-- Вне VR эта группа спрятана далеко под полом -->
+  <a-entity id="vrUI" position="0 -100 0">
+    <!-- Левая панель: название уровня и переходы. Справа, в vrInfo, появляется описание при нажатии на модель -->
+    <a-entity position="-2.0 0 -2.7" rotation="0 28 0">
+      <a-plane id="vrTop" position="0 2.32 0" width="1.8" height="0.619"></a-plane>
+      <a-plane class="btn" id="vrBack" position="-0.45 1.75 0" width="0.8" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrNext" position="0.45 1.75 0" width="0.8" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrQuizBtn" position="-0.45 1.45 0" width="0.8" height="0.25"></a-plane>
+      <a-plane class="btn" id="vrSrcBtn" position="0.45 1.45 0" width="0.8" height="0.25"></a-plane>
+    </a-entity>
+    <!-- Викторина в VR: появляется по центру, пока открыта -->
+    <a-entity id="vrQuiz" position="0 -100 -1.9">
+      <a-plane id="vrQQ" position="0 2.05 0" width="2.2" height="1.0"></a-plane>
+      <a-plane class="btn" id="vrA0" position="0 1.32 0" width="2.0" height="0.27"></a-plane>
+      <a-plane class="btn" id="vrA1" position="0 1.04 0" width="2.0" height="0.27"></a-plane>
+      <a-plane class="btn" id="vrA2" position="0 0.76 0" width="2.0" height="0.27"></a-plane>
+      <a-plane class="btn" id="vrA3" position="0 0.48 0" width="2.0" height="0.27"></a-plane>
+      <a-plane class="btn" id="vrQNext" position="0 0.16 0" width="1.0" height="0.24"></a-plane>
+      <a-plane class="btn" id="vrQClose" position="1.2 2.6 0" width="0.3" height="0.3"></a-plane>
+    </a-entity>
+    <a-plane class="btn" id="vrInfo" position="2.1 -100 -2.6" rotation="0 -25 0" width="1.5" height="1.03"></a-plane>
+  </a-entity>
+
+  <!-- rig: камера и контроллеры. Его поворачивает мышь, ходит левый стик -->
+  <a-entity id="rig">
+  <a-entity id="cam" camera look-controls="mouseEnabled: false; touchEnabled: false" position="0 1.6 0">
+    <a-cursor raycaster="objects: .btn" color="#f2b94b"></a-cursor>
+    <a-sphere id="fade" radius="0.5" segments-width="8" segments-height="6"
+      material="shader: flat; side: back; color: #020812; opacity: 0; transparent: true; depthTest: false"></a-sphere>
+  </a-entity>
+  <a-entity id="ctrlL" laser-controls="hand: left" raycaster="objects: .btn, .pin"></a-entity>
+  <a-entity id="ctrlR" laser-controls="hand: right" raycaster="objects: .btn, .pin"></a-entity>
+  </a-entity>
+</a-scene>
+
+<aside class="info" id="info" hidden>
+  <button class="x" id="infoClose" aria-label="Закрыть">×</button>
+  <h2 id="infoTitle"></h2>
+  <p id="infoText"></p>
+</aside>
+
+<div id="loadbar"></div>
+
+<div class="start" id="start">
+  <div class="panel">
+    <p class="kicker">Учебный проект</p>
+    <h1>Мир микроскопа</h1>
+    <p class="lead">Путешествие вглубь: от человека к клетке, митохондрии, ДНК и атому. Нажимай на части моделей, чтобы узнать, из чего всё состоит.</p>
+    <ul class="how">
+      <li><b>Компьютер.</b> Тяни по модели, чтобы вращать её, по пустому месту, чтобы осмотреться. Колесо мыши приближает. Нажми на часть, чтобы прочитать о ней.</li>
+      <li><b>Телефон.</b> Тяни пальцем по модели, двумя пальцами приближай, нажимай на части.</li>
+      <li><b>VR-шлем.</b> Курок нажимает на часть. Зажми курок и води рукой, чтобы вращать модель. Левый стик ходит, правый вращает и приближает.</li>
+    </ul>
+    <div class="load"><div class="bar"><i id="startBar"></i></div><span id="startNote">Загрузка моделей: 0 из 5</span></div>
+    <button class="main big" id="startBtn" disabled>Начать</button>
+    <p class="muted">Чтобы смотреть в шлеме, нажми кнопку VR внизу справа.</p>
+  </div>
+</div>
+
+<div class="tools" id="tools">
+  <span class="pill" id="progress">Изучено 0 из 0</span>
+  <button id="quizBtn">Викторина</button>
+  <button id="srcBtn">Источники</button>
+  <button id="soundBtn" aria-pressed="true">Звук: вкл</button>
+</div>
+
+<div class="waiting" id="waiting" hidden>Загрузка модели…</div>
+
+<div class="modal" id="quiz" hidden>
+  <div class="panel">
+    <button class="x" id="quizClose" aria-label="Закрыть">×</button>
+    <p class="kicker" id="quizStep"></p>
+    <h2 id="quizQ"></h2>
+    <div class="answers" id="quizA"></div>
+    <p class="feedback" id="quizFb"></p>
+    <div class="qbtns">
+      <button id="quizHome" hidden>К началу путешествия</button>
+      <button class="main" id="quizNext" hidden>Дальше</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="sources" hidden>
+  <div class="panel">
+    <button class="x" id="srcClose" aria-label="Закрыть">×</button>
+    <h2>Источники и авторы</h2>
+    <ul class="srclist" id="srcList"></ul>
+  </div>
+</div>
+
+<div class="ui">
+  <div class="card">
+    <p class="scale" id="scale"></p>
+    <h1 id="title"></h1>
+    <p class="desc" id="desc"></p>
+    <div class="parts" id="parts" hidden></div>
+    <div class="row">
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <div class="btns">
+        <button id="back">Назад</button>
+        <button id="next" class="main">Глубже</button>
+      </div>
+    </div>
+    <p class="hint">Тяни по модели, чтобы вращать её, по пустому месту, чтобы осмотреться. Колесо мыши или щипок: приблизить. Нажми на метку или кнопку части, чтобы узнать о ней. Кнопка VR внизу справа: войти в шлеме.</p>
+  </div>
+</div>
+
+<script>
+/*
+  КАК ДОБАВИТЬ СВОИ МОДЕЛИ:
+  1. Положи .glb в папку models/
+  2. Впиши имя файла в поле model ниже (например "models/cell.glb")
+  3. tilt: наклон к зрителю в градусах (чтобы видеть внутренности), dy: сдвиг вниз/вверх.
+     Размер подгоняется автоматически. Хочешь крупнее или мельче, меняй size у уровня (1 = норма, 0.5 = вдвое меньше)
+  Пока файла нет, показывается заглушка-сфера.
+*/
+const LEVELS = [
+  { scale: "Масштаб: около 1 метра", title: "Человек", short: "1 м",
+    desc: "В теле взрослого человека примерно 37 триллионов клеток. Чтобы их увидеть, придётся уменьшиться.",
+    model: "models/human.glb", size: 1.3, color: "#f2b94b",
+    // at: положение метки в долях размера модели [слева-направо, снизу-вверх, сзади-вперёд]
+    parts: [
+      { title: "Мозг", at: [0.50, 0.935, 0.50], text: "В мозге около 86 миллиардов нервных клеток, нейронов. Они обмениваются друг с другом электрическими сигналами." },
+      { title: "Сердце", at: [0.545, 0.725, 0.55], text: "Состоит из особых мышечных клеток и сокращается около 100 000 раз в сутки, прогоняя кровь по всему телу." },
+      { title: "Лёгкие", at: [0.435, 0.76, 0.45], text: "Внутри сотни миллионов крошечных пузырьков, альвеол. Через их стенки кровь забирает кислород из воздуха." },
+      { title: "Печень", at: [0.44, 0.655, 0.50], text: "Фильтрует кровь и перерабатывает вещества. Умеет восстанавливаться: её клетки способны делиться и отращивать ткань заново." },
+      { title: "Костный мозг", at: [0.42, 0.40, 0.49], text: "Находится внутри крупных костей, например бедренной. Каждую секунду он делает миллионы новых клеток крови." }
+    ],
+    sky: { top: "#4a6a85", bottom: "#17303f", dots: "bubbles", image: "img/human-bg.jpg", band: true, imageDim: 0.3 } },
+  { scale: "Масштаб: 10–100 микрометров", title: "Клетка", short: "10⁻⁵ м",
+    desc: "Клетка — основная единица жизни. Внутри неё есть ядро, мембрана и множество мелких органоидов.",
+    model: "models/cell.glb", size: 1, tilt: 25, dy: -0.3, color: "#5fb7e0",
+    // parts: части для интерактива. mesh: часть имени объекта в модели (можно несколько через запятую),
+    // pos: [x, y, z] если нужна светящаяся метка на модели (координаты берём в режиме ?calibrate)
+    parts: [
+      { title: "Ядро", mesh: "core,dna", pin: true, text: "Хранит ДНК клетки и управляет её работой. Внутри ядра есть ядрышко, где собираются части рибосом." },
+      { title: "Митохондрии", mesh: "mitoh", text: "Вырабатывают АТФ, то есть энергию для клетки. Внутри у них есть небольшая собственная ДНК." },
+      { title: "Аппарат Гольджи", mesh: "goj", pin: true, text: "Упаковывает и сортирует белки и жиры и отправляет их туда, где они нужны." },
+      { title: "Гладкая ЭПС", mesh: "smooth re", pin: true, text: "Сеть каналов без рибосом. Делает жиры и помогает обезвреживать вредные вещества." },
+      { title: "Шероховатая ЭПС", mesh: "retic", text: "Система мембранных складок, усеянная рибосомами. Здесь строятся белки, которые клетка отправляет дальше." },
+      { title: "Рибосомы", mesh: "icosphere", text: "Мелкие «фабрики» белка: считывают инструкцию и собирают белок из аминокислот." },
+      { title: "Центросома", mesh: "centros", text: "Помогает клетке делиться: от неё растут нити, которые растаскивают хромосомы." },
+      { title: "Клеточная мембрана", mesh: "vors", text: "Оболочка клетки. Пропускает нужные вещества и защищает содержимое." },
+      { title: "Цитоплазма", mesh: "base", text: "Желеобразное содержимое клетки, в котором находятся все органоиды." }
+    ],
+    sky: { top: "#0f4a63", bottom: "#05202d", dots: "bubbles", image: "img/cell-bg.jpg", imageDim: 0.5 } },
+  { scale: "Масштаб: около 1 микрометра", title: "Митохондрия", short: "10⁻⁶ м",
+    desc: "Митохондрии вырабатывают АТФ — «топливо» клетки. Поэтому их называют энергостанциями.",
+    model: "models/mitochondria.glb", size: 1, tilt: 35, dy: -0.3, color: "#e07a5f",
+    // у этой модели нет понятных имён частей (Object_2...), соответствие подобрано по форме и проверяется подсветкой
+    parts: [
+      { title: "Наружная мембрана", mesh: "object_3", at: [0.02, 0.30, 0.50], text: "Гладкая внешняя оболочка. Пропускает мелкие молекулы и отделяет митохондрию от остальной клетки." },
+      { title: "Внутренняя мембрана", mesh: "object_2", text: "Сильно складчатая мембрана. На ней работают белки, которые вырабатывают АТФ." },
+      { title: "Кристы", mesh: "object_6", pin: true, text: "Складки внутренней мембраны. Они увеличивают площадь, на которой вырабатывается энергия." },
+      { title: "Матрикс", mesh: "object_4,object_5", text: "Внутреннее содержимое митохондрии. Здесь идёт часть переработки «топлива» и лежит её собственная ДНК." }
+    ],
+    sky: { top: "#5a1a2c", bottom: "#1c0911", dots: "bubbles", image: "img/mito-bg.jpg", band: true, imageDim: 0.5 } },
+  { scale: "Масштаб: около 2 нанометров в ширину", title: "ДНК", short: "10⁻⁹ м",
+    desc: "Молекула ДНК хранит инструкции для работы организма. Если растянуть ДНК одной клетки, получится около 2 метров.",
+    model: "models/dna.glb", size: 1.25, color: "#9b8cff",
+    parts: [
+      { title: "Сахаро-фосфатный остов", at: [0.03, 0.70, 0.50], text: "Две «боковины» лестницы: цепочки из сахара и фосфата. Они держат всю молекулу и защищают код внутри." },
+      { title: "Пара оснований", at: [0.50, 0.58, 0.50], text: "«Ступенька» лестницы: два основания, соединённые между собой. A всегда стоит напротив T, а G напротив C." },
+      { title: "Виток спирали", at: [0.95, 0.40, 0.50], text: "Один полный виток спирали занимает около 10 пар оснований, это примерно 3,4 нанометра." },
+      { title: "Четыре буквы кода", text: "В ДНК всего четыре «буквы»: A, T, G и C. Порядок этих букв хранит инструкции для построения организма." },
+      { title: "Размер", text: "Если вытянуть ДНК из одной клетки, она будет около двух метров. В ядре она упакована в крошечный объём." }
+    ],
+    sky: { top: "#2e1d6b", bottom: "#0a0520", dots: "stars", image: "img/dna-bg.jpg", imageDim: 0.4 } },
+  { scale: "Масштаб: около 0,1 нанометра", title: "Атом", short: "10⁻¹⁰ м",
+    desc: "Атом почти пустой: ядро примерно в 100 000 раз меньше самого атома. Это уже предел обычных картинок.",
+    model: "models/atom.glb", size: 0.85, color: "#7be0a8",
+    parts: [
+      { title: "Ядро", mesh: "jadro", pin: true, text: "Находится в центре атома. Состоит из протонов и нейтронов и содержит почти всю массу атома." },
+      { title: "Протоны", mesh: "protony", text: "Положительно заряженные частицы в ядре. Число протонов определяет, какой это химический элемент." },
+      { title: "Нейтроны", mesh: "neytrony", text: "Частицы без заряда в ядре. Вместе с протонами они составляют почти всю массу атома." },
+      { title: "Электроны, 1 уровень", mesh: "1ur", pin: "far", text: "Ближайший к ядру уровень. На нём помещается не больше двух электронов." },
+      { title: "Электроны, 2 уровень", mesh: "2ur", pin: "far", text: "Второй уровень вмещает до восьми электронов." },
+      { title: "Электроны, 3 уровень", mesh: "3ur", pin: "far", text: "Третий уровень вмещает до 18 электронов. Внешние электроны определяют, как атом вступает в химические реакции." },
+      { title: "Электронная оболочка", mesh: "obolochka_blue", text: "Область, в которой движутся электроны. Это условная граница уровней, а не твёрдая стенка." },
+      { title: "Электронное облако", mesh: "atom_pink", text: "Размытая область вокруг ядра, где электроны находятся с наибольшей вероятностью. У атома нет чёткой границы." }
+    ],
+    sky: { top: "#000000", bottom: "#050710", dots: "stars", image: "img/atom-bg.jpg", imageDim: 0.35 } }
+];
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+let i = 0;
+
+$("dots").innerHTML = LEVELS.map(L => '<span class="tick"><i></i><b>' + L.short + "</b></span>").join("");
+
+function addFallback(L) {
+  stage.innerHTML = "";
+  const f = document.createElement("a-icosahedron");
+  f.setAttribute("radius", 0.8 * L.size);
+  f.setAttribute("detail", 2);
+  f.setAttribute("material", "color: " + L.color + "; wireframe: true");
+  f.setAttribute("animation", "property: rotation; to: 0 360 0; loop: true; dur: 20000; easing: linear");
+  stage.appendChild(f);
+}
+
+/* Центр и размер по вершинам в системе координат самой модели, без 2% самых дальних точек */
+function measureModel(frame, root) {
+  frame.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(frame.matrixWorld).invert();
+  const pts = [], v = new THREE.Vector3();
+  root.traverse(o => {
+    if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position) return;
+    const p = o.geometry.attributes.position;
+    const step = Math.max(1, Math.floor(p.count / 5000));
+    for (let i = 0; i < p.count; i += step) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+      pts.push(v.x, v.y, v.z);
+    }
+  });
+  const n = pts.length / 3, center = [], size = [];
+  for (let a = 0; a < 3; a++) {
+    const arr = new Float32Array(n);
+    for (let i = 0; i < n; i++) arr[i] = pts[i * 3 + a];
+    arr.sort();
+    const lo = arr[Math.floor(n * 0.02)], hi = arr[Math.floor(n * 0.98)];
+    center.push((lo + hi) / 2);
+    size.push(Math.max(hi - lo, 1e-6));
+  }
+  return { center, size };
+}
+
+let buildId = 0;
+function buildModel(L) {
+  const myId = ++buildId; // защита: события от старых моделей игнорируются
+  let done;
+  const ready = new Promise(r => done = r);
+  setTimeout(done, 20000); // не ждём дольше 20 секунд
+  current = null;
+  stage.innerHTML = "";
+  if (!L.model) { addFallback(L); done(); return ready; }
+  // tilt: наклон к зрителю (не вращается), wrap: вращение на месте, m: сама модель
+  const tilt = document.createElement("a-entity");
+  tilt.setAttribute("rotation", (L.tilt || 0) + " 0 0");
+  tilt.setAttribute("position", "0 " + (L.dy || 0) + " 0");
+  const wrap = document.createElement("a-entity");
+  const m = document.createElement("a-entity");
+  m.setAttribute("gltf-model", L.model);
+  m.addEventListener("model-loaded", () => {
+    if (myId !== buildId) return done();
+    // Автоподгонка: размер L.size (1 = около 1,6 м) и центр модели ставится в точку вращения
+    const f = measureModel(m.object3D, m.getObject3D("mesh"));
+    const k = (L.size * 1.6) / Math.max(...f.size);
+    m.object3D.scale.setScalar(k);
+    m.object3D.position.set(-f.center[0] * k, -f.center[1] * k, -f.center[2] * k);
+    console.log("[" + L.title + "] центр:", f.center, "размер:", f.size);
+    registerModel(wrap, m, L, f, k);
+    done();
+  });
+  m.addEventListener("model-error", e => {
+    console.error("Не загрузилась модель " + L.model, e.detail);
+    if (myId === buildId) addFallback(L);
+    done();
+  });
+  wrap.appendChild(m);
+  tilt.appendChild(wrap);
+  stage.appendChild(tilt);
+  return ready;
+}
+
+/* Фон уровня рисуется на canvas: градиент и мелкие точки, файлы не нужны */
+function seeded(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+function drawSky(L) {
+  paintSky(L, null);
+  if (L.sky.image) {
+    const img = new Image();
+    img.onload = () => { if (LEVELS[i] === L) paintSky(L, img); };
+    img.src = L.sky.image; // пока картинка грузится (или если её нет) остаётся градиент
+  }
+}
+function paintSky(L, img) {
+  const S = L.sky, stars = S.dots === "stars";
+  const W = img ? 4096 : 2048;
+  const c = makeCanvas(W, W / 2, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, S.top); gr.addColorStop(1, S.bottom);
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    if (img && S.band) {
+      // для сцен с горизонтом: одна полоса вокруг, повтор только по горизонтали, края растворяются
+      const tw = w / 4, th = tw * img.height / img.width;
+      const strip = makeCanvas(w, th, (b) => {
+        for (let x = 0; x < 4; x++) {
+          b.save();
+          b.translate(x * tw + (x % 2 ? tw : 0), 0);
+          b.scale(x % 2 ? -1 : 1, 1);
+          b.drawImage(img, 0, 0, tw, th);
+          b.restore();
+        }
+        b.globalCompositeOperation = "destination-in";
+        const m = b.createLinearGradient(0, 0, 0, th);
+        m.addColorStop(0, "rgba(0,0,0,0)"); m.addColorStop(0.2, "#000");
+        m.addColorStop(0.8, "#000"); m.addColorStop(1, "rgba(0,0,0,0)");
+        b.fillStyle = m; b.fillRect(0, 0, w, th);
+      });
+      g.drawImage(strip, 0, (h - th) / 2);
+      g.globalAlpha = S.imageDim || 0.72;
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    } else if (img) {
+      // фото повторяется зеркально (4 раза по кругу), чтобы нигде не было шва
+      const tw = w / 4, th = tw * img.height / img.width;
+      for (let x = 0; x < 4; x++) for (let y = 0; y * th < h; y++) {
+        g.save();
+        g.translate(x * tw + (x % 2 ? tw : 0), y * th + (y % 2 ? th : 0));
+        g.scale(x % 2 ? -1 : 1, y % 2 ? -1 : 1);
+        g.drawImage(img, 0, 0, tw, th);
+        g.restore();
+      }
+      // затемнение и окраска в цвет уровня, чтобы фото не спорило с моделью
+      g.globalAlpha = S.imageDim || 0.72;
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    }
+    const rnd = seeded(7 + i * 13);
+    g.fillStyle = "#fff";
+    for (let k = 0; k < (stars ? 260 : 120); k++) {
+      g.globalAlpha = stars ? 0.3 + rnd() * 0.6 : 0.04 + rnd() * 0.12;
+      g.beginPath();
+      g.arc(rnd() * w, rnd() * h, stars ? 1 + rnd() * 2 : 4 + rnd() * 16, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  $("sky").setAttribute("material", "color", "#ffffff"); // иначе цвет умножается на текстуру и всё чёрное
+  $("sky").setAttribute("material", "src", c);
+}
+
+function show(n) {
+  i = (n + LEVELS.length) % LEVELS.length;
+  const L = LEVELS[i];
+  $("scale").textContent = L.scale;
+  $("title").textContent = L.title;
+  $("desc").textContent = L.desc;
+  [...$("dots").children].forEach((d, k) => { d.classList.toggle("on", k === i); d.classList.toggle("past", k < i); });
+  const last = i === LEVELS.length - 1;
+  $("next").textContent = last ? "Викторина" : "Глубже";
+  $("back").disabled = i === 0;
+  drawButton($("vrNext"), last ? "Викторина" : "Глубже", "#f2b94b", "#1b1405");
+  ambient(i);
+  deselect();
+  buildChips(L);
+  spin.x = 0; spin.y = 0;
+  drawVR(L);
+  drawSky(L);
+  return buildModel(L);
+}
+
+/* Переход-погружение: модель разрастается, мы «влетаем» внутрь, экран темнеет,
+   потом из темноты проявляется следующий уровень. Назад: то же в обратную сторону. */
+let busy = false;
+const ease = { in: t => t * t * t, out: t => 1 - Math.pow(1 - t, 3) };
+function tween(ms, fn) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    (function step(now) {
+      const t = Math.min(1, (now - t0) / ms);
+      fn(t);
+      t < 1 ? requestAnimationFrame(step) : res();
+    })(t0);
+  });
+}
+function setFade(o) {
+  const mesh = $("fade").getObject3D("mesh");
+  if (!mesh) return;
+  mesh.renderOrder = 999;
+  mesh.visible = o > 0.003;
+  mesh.material.opacity = o;
+}
+async function go(n) {
+  if (busy) return;
+  const target = (n + LEVELS.length) % LEVELS.length;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { show(target); return; }
+  const dive = target > i;               // вперёд = погружение, назад = отдаление
+  const S = stage.object3D.scale;
+  busy = true; document.body.classList.add("busy");
+  whoosh(dive);
+  try {
+    await tween(1000, t => {
+      S.setScalar(dive ? 1 + 5 * ease.in(t) : 1 - 0.85 * ease.in(t));
+      setFade(Math.max(0, (t - 0.45) / 0.55));
+    });
+    setFade(1);
+    const wait = setTimeout(() => { $("waiting").hidden = false; }, 700);
+    await show(target);                  // экран тёмный, пока грузится новая модель
+    clearTimeout(wait); $("waiting").hidden = true;
+    await tween(800, t => {
+      const e = ease.out(t);
+      S.setScalar(dive ? 0.3 + 0.7 * e : 4 - 3 * e);
+      setFade(1 - Math.min(1, t / 0.6));
+    });
+  } finally {
+    S.setScalar(1); setFade(0);
+    busy = false; document.body.classList.remove("busy");
+  }
+}
+
+function nextClick() {
+  if (quiz.open) return;
+  if (i === LEVELS.length - 1) quizOpen(); else go(i + 1);   // на последнем уровне «Глубже» открывает викторину
+}
+function backClick() { if (!quiz.open && i > 0) go(i - 1); }
+$("next").onclick = nextClick;
+$("back").onclick = backClick;
+$("vrNext").addEventListener("click", nextClick);
+$("vrBack").addEventListener("click", backClick);
+addEventListener("keydown", e => {
+  if (!started) return;
+  if (e.key === "ArrowRight") nextClick();
+  if (e.key === "ArrowLeft") backClick();
+  if (e.key === "Escape") { deselect(); quizClose(); $("sources").hidden = true; }
+});
+
+const scene = document.querySelector("a-scene");
+scene.addEventListener("enter-vr", () => {
+  startApp();
+  document.body.classList.add("in-vr");
+  $("vrUI").object3D.position.y = 0;
+});
+scene.addEventListener("exit-vr", () => {
+  document.body.classList.remove("in-vr");
+  $("vrUI").object3D.position.y = -100;
+});
+
+/* Текст для VR рисуется на canvas: так работают русские буквы */
+function makeCanvas(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  return c;
+}
+function setTex(el, canvas) {
+  el.setAttribute("material", { shader: "flat", transparent: true, src: canvas });
+}
+function roundRect(g, w, h, r, fill) {
+  g.fillStyle = fill; g.beginPath();
+  g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r);
+  g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.closePath(); g.fill();
+}
+function wrapText(g, text, x, y, maxW, lh) {
+  let line = "";
+  for (const word of text.split(" ")) {
+    const t = line ? line + " " + word : word;
+    if (g.measureText(t).width > maxW && line) { g.fillText(line, x, y); line = word; y += lh; }
+    else line = t;
+  }
+  g.fillText(line, x, y);
+}
+function drawVR(L) {
+  setTex($("vrTop"), makeCanvas(1024, 352, (g, w, h) => {
+    roundRect(g, w, h, 32, "rgba(8,20,31,.88)");
+    g.textAlign = "center";
+    g.fillStyle = "#f2b94b"; g.font = "34px system-ui, sans-serif"; g.fillText(L.scale, w / 2, 66);
+    g.fillStyle = "#e9f1f5"; g.font = "600 88px Georgia, serif"; g.fillText(L.title, w / 2, 158);
+    // шкала: пять точек от метра до атома
+    const x0 = 130, x1 = w - 130, y = 222;
+    g.strokeStyle = "rgba(233,241,245,.25)"; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+    LEVELS.forEach((lv, k) => {
+      const x = x0 + (x1 - x0) * k / (LEVELS.length - 1);
+      g.fillStyle = k <= i ? "#f2b94b" : "#1d3345";
+      g.beginPath(); g.arc(x, y, k === i ? 14 : 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = k === i ? "#f2b94b" : "#93a9b6"; g.font = "26px system-ui, sans-serif"; g.fillText(lv.short, x, y + 44);
+    });
+    g.fillStyle = "#93a9b6"; g.font = "28px system-ui, sans-serif";
+    g.fillText("Нажми на часть · Изучено " + seen.size + " из " + TOTAL, w / 2, 330);
+  }));
+}
+function drawButton(el, label, bg, fg) {
+  setTex(el, makeCanvas(512, 160, (g, w, h) => {
+    roundRect(g, w, h, 40, bg);
+    g.textAlign = "center"; g.fillStyle = fg; g.font = "600 64px system-ui, sans-serif";
+    g.fillText(label, w / 2, 100);
+  }));
+}
+drawButton($("vrBack"), "Назад", "#1d3345", "#e9f1f5");
+drawButton($("vrNext"), "Глубже", "#f2b94b", "#1b1405");
+
+/* ===== Интерактив: вращение, масштаб, части модели ===== */
+const CALIBRATE = new URLSearchParams(location.search).has("calibrate");
+let current = null;                 // { wrap, m, L, pins }
+let selected = null;
+const spin = { x: 0, y: 0 };
+let zoom = 0, idleUntil = 0, dragged = 0, lastPinch = 0;
+const pointers = new Map();
+const ray = new THREE.Raycaster();
+
+function zoomBy(d) {
+  zoom = Math.max(-1.2, Math.min(2, zoom + d));
+  stage.object3D.position.z = -3 - zoom;
+}
+
+function matchNodes(root, part) {
+  const keys = part.mesh.toLowerCase().split(",").map(k => k.trim());
+  const found = [];
+  root.traverse(o => {
+    const n = (o.name || "").toLowerCase();
+    if (n && keys.some(k => n.includes(k))) found.push(o);
+  });
+  return found;
+}
+// центр части в координатах модели (среднее по вершинам)
+function autoPos(wrap, part, far) {
+  wrap.object3D.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(wrap.object3D.matrixWorld).invert();
+  const sum = new THREE.Vector3(), v = new THREE.Vector3();
+  let n = 0, best = null, bd = -1;
+  matchNodes(current.m.getObject3D("mesh"), part).forEach(root => root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const p = o.geometry.attributes.position, step = Math.max(1, Math.floor(p.count / (far ? 60000 : 2000)));
+    for (let k = 0; k < p.count; k += step) {
+      v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+      if (far) { const d = v.lengthSq(); if (d > bd) { bd = d; best = [v.x, v.y, v.z]; } }
+      else { sum.add(v); n++; }
+    }
+  }));
+  if (far) return best ? best.map(c => +c.toFixed(3)) : null;
+  return n ? [sum.x / n, sum.y / n, sum.z / n].map(c => +c.toFixed(3)) : null;
+}
+
+function registerModel(wrap, m, L, f, k) {
+  current = { wrap, m, L, pins: [] };
+  wrap.object3D.rotation.order = "YXZ";
+  const names = new Set();
+  m.getObject3D("mesh").traverse(o => { if (o.name) names.add(o.name); });
+  console.log("[" + L.title + "] части модели:", [...names]);
+  (L.parts || []).forEach(part => {
+    // метка: либо координаты вручную (pos), либо автоматически по центру части (pin: true)
+    let pos = part.pos;
+    if (!pos && part.at) pos = part.at.map((a, i) => +((a - 0.5) * f.size[i] * k).toFixed(3));
+    if (!pos && part.pin && part.mesh) pos = autoPos(wrap, part, part.pin === "far");
+    part._pos = pos || null;
+    if (!pos) return;
+    const el = document.createElement("a-sphere");
+    el.setAttribute("class", "pin");
+    el.setAttribute("radius", 0.045);
+    el.setAttribute("position", pos.join(" "));
+    el.setAttribute("material", "shader: flat; color: #f2b94b; depthTest: false; transparent: true; opacity: 0.95");
+    el.addEventListener("loaded", () => { el.getObject3D("mesh").renderOrder = 500; });
+    el.addEventListener("click", () => select(part));
+    wrap.appendChild(el);
+    current.pins.push({ part, el });
+  });
+}
+
+function buildChips(L) {
+  const box = $("parts");
+  box.innerHTML = "";
+  box.hidden = !(L.parts && L.parts.length);
+  (L.parts || []).forEach(part => {
+    const b = document.createElement("button");
+    b.className = "chip" + (seen.has(i + ":" + part.title) ? " seen" : ""); b.textContent = part.title; b.dataset.t = part.title;
+    b.onclick = () => select(part);
+    box.appendChild(b);
+  });
+}
+
+// Подсветка выбранной части (если она определена по имени объекта в модели)
+let lit = [];
+function unlight() { lit.forEach(([o, mat]) => { o.material = mat; }); lit = []; }
+function highlight(part) {
+  unlight();
+  if (!part || !part.mesh || !current) return;
+  matchNodes(current.m.getObject3D("mesh"), part).forEach(root => root.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const orig = o.material, arr = Array.isArray(orig) ? orig : [orig];
+    const clones = arr.map(mt => {
+      const c = mt.clone();
+      if (c.emissive) { c.emissive = new THREE.Color("#f2b94b"); c.emissiveIntensity = 0.6; }
+      else if (c.color) c.color.offsetHSL(0, 0, 0.2);
+      return c;
+    });
+    o.material = Array.isArray(orig) ? clones : clones[0];
+    lit.push([o, orig]);
+  }));
+}
+
+function select(part) {
+  selected = part;
+  $("infoTitle").textContent = part.title;
+  $("infoText").textContent = part.text;
+  $("info").hidden = false;
+  [...$("parts").children].forEach(c => c.classList.toggle("on", c.textContent === part.title));
+  highlight(part);
+  markSeen(part);
+  tone(660, 0.14, "sine", 0.12);
+  drawInfoVR(part);
+  $("vrInfo").object3D.position.y = 1.8;
+  const pos = part.pos || part._pos;
+  if (pos && current) focusPart(pos);
+}
+function deselect() {
+  selected = null;
+  unlight();
+  idleUntil = performance.now() + 1500;
+  $("info").hidden = true;
+  [...$("parts").children].forEach(c => c.classList.remove("on"));
+  $("vrInfo").object3D.position.y = -100;
+}
+// поворачиваем модель так, чтобы выбранная метка оказалась лицом к зрителю
+function focusPart(pos) {
+  const [x, , z] = pos;
+  const target = Math.atan2(-x, z), from = spin.y, fx = spin.x;
+  const d = (((target - from) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  tween(600, t => { const e = ease.out(t); spin.y = from + d * e; spin.x = fx * (1 - e); });
+}
+
+function drawInfoVR(part) {
+  setTex($("vrInfo"), makeCanvas(1024, 700, (g, w, h) => {
+    roundRect(g, w, h, 36, "rgba(8,20,31,.92)");
+    g.textAlign = "left";
+    g.fillStyle = "#f2b94b"; g.font = "600 64px Georgia, serif"; g.fillText(part.title, 56, 110);
+    g.fillStyle = "#e9f1f5"; g.font = "42px system-ui, sans-serif";
+    wrapText(g, part.text, 56, 200, w - 112, 58);
+    g.fillStyle = "#93a9b6"; g.font = "32px system-ui, sans-serif";
+    g.fillText("Нажми на панель, чтобы закрыть", 56, h - 48);
+  }));
+}
+
+function partByMesh(obj) {
+  const parts = current.L.parts || [];
+  for (let o = obj; o; o = o.parent) {
+    const n = (o.name || "").toLowerCase();
+    if (!n) continue;
+    const part = parts.find(p => p.mesh && p.mesh.toLowerCase().split(",").some(k => n.includes(k.trim())));
+    if (part) return part;
+  }
+  return null;
+}
+
+// Нажатие на часть модели открывает её описание; если часть не распознана, показываем описание уровня
+function openFor(obj) {
+  const part = partByMesh(obj);
+  select(part || { title: current.L.title, text: current.L.desc });
+}
+
+// Режим калибровки (адрес с ?calibrate): нажми на модель, получишь координаты метки и имя части
+function reportPoint(hit) {
+  const p = current.wrap.object3D.worldToLocal(hit.point.clone());
+  const pos = "pos: [" + [p.x, p.y, p.z].map(v => v.toFixed(2)).join(", ") + "]";
+  const names = [];
+  for (let o = hit.object; o; o = o.parent) if (o.name) names.push(o.name);
+  $("infoTitle").textContent = "Калибровка";
+  $("infoText").textContent = pos + "\nЧасть: " + (names.slice(0, 3).join(" ← ") || "без имени");
+  $("info").hidden = false;
+  if (navigator.clipboard) navigator.clipboard.writeText(pos).catch(() => {});
+  console.log(pos, "части:", names);
+}
+
+function handleTap(e) {
+  if (!current || busy) return;
+  const r = scene.canvas.getBoundingClientRect(), cam = scene.camera;
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  // 1) метка рядом с точкой нажатия (удобно пальцем)
+  let best = null, bd = 34;
+  const v = new THREE.Vector3();
+  current.pins.forEach(p => {
+    p.el.object3D.getWorldPosition(v);
+    v.project(cam);
+    const d = Math.hypot((v.x + 1) / 2 * r.width - px, (1 - v.y) / 2 * r.height - py);
+    if (v.z < 1 && d < bd) { bd = d; best = p.part; }
+  });
+  if (best) return select(best);
+  // 2) нажатие по самой модели
+  ray.setFromCamera(new THREE.Vector2(px / r.width * 2 - 1, -(py / r.height) * 2 + 1), cam);
+  const hit = ray.intersectObject(current.m.getObject3D("mesh"), true)[0];
+  if (!hit) return deselect();
+  if (CALIBRATE) return reportPoint(hit);
+  openFor(hit.object);
+}
+
+let dragMode = "model";
+// попадает ли точка нажатия в саму модель
+function overModel(e) {
+  if (!current) return false;
+  const r = scene.canvas.getBoundingClientRect();
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  ray.setFromCamera(new THREE.Vector2(px / r.width * 2 - 1, -(py / r.height) * 2 + 1), scene.camera);
+  return ray.intersectObject(current.m.getObject3D("mesh"), true).length > 0;
+}
+// поворот камеры (осмотреться); в шлеме камерой управляет сам шлем
+function lookBy(dx, dy) {
+  if (scene.is("vr-mode")) { $("rig").object3D.rotation.y += dx * 0.004; return; }  // в VR поворачиваем «рига»
+  const lc = $("cam").components["look-controls"];
+  if (!lc || !lc.yawObject || !lc.pitchObject) return;
+  lc.yawObject.rotation.y += dx * 0.004;
+  lc.pitchObject.rotation.x = Math.max(-1.3, Math.min(1.3, lc.pitchObject.rotation.x + dy * 0.004));
+}
+
+function initControls() {
+  const canvas = scene.canvas;
+  const pinch = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("pointerdown", e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      dragged = 0;
+      dragMode = (e.button !== 2 && overModel(e)) ? "model" : "look";
+    }
+    if (pointers.size === 2) lastPinch = pinch();
+  });
+  canvas.addEventListener("pointermove", e => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 1) {
+      dragged += Math.abs(dx) + Math.abs(dy);
+      if (dragMode === "model") {
+        spin.y += dx * 0.006;
+        spin.x = Math.max(-1.2, Math.min(1.2, spin.x + dy * 0.006));
+      } else {
+        lookBy(dx, dy);
+      }
+    } else if (pointers.size === 2) {
+      const d = pinch();
+      zoomBy((lastPinch - d) * 0.01);
+      lastPinch = d; dragged += 10;
+    }
+  });
+  canvas.addEventListener("pointerup", e => {
+    const was = pointers.delete(e.pointerId);
+    idleUntil = performance.now() + 2500;
+    if (was && pointers.size === 0 && dragged < 8) handleTap(e);
+  });
+  canvas.addEventListener("pointercancel", e => pointers.delete(e.pointerId));
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoomBy(e.deltaY * 0.002);
+    idleUntil = performance.now() + 2500;
+  }, { passive: false });
+}
+scene.hasLoaded ? initControls() : scene.addEventListener("loaded", initControls);
+
+$("infoClose").onclick = deselect;
+$("vrInfo").addEventListener("click", deselect);
+
+// В шлеме: нажал и отпустил курок на модели: описание. Зажал и повёл рукой: вращаешь модель.
+// Хват (grip) только вращает, без описания.
+const grabs = new Map();   // контроллер -> { yaw, pitch, moved, obj, openOnTap }
+function rayDir(ctrl) {
+  ctrl.object3D.updateMatrixWorld(true);
+  return new THREE.Vector3(0, 0, -1).transformDirection(ctrl.object3D.matrixWorld);
+}
+function grabStart(ctrl, openOnTap) {
+  if (!current || busy || grabs.has(ctrl)) return;
+  const rc = ctrl.components.raycaster;
+  if (rc && rc.intersectedEls && rc.intersectedEls.length) return;   // луч на кнопке или метке
+  const dir = rayDir(ctrl);
+  ray.set(new THREE.Vector3().setFromMatrixPosition(ctrl.object3D.matrixWorld), dir);
+  const hit = ray.intersectObject(current.m.getObject3D("mesh"), true)[0];
+  if (!hit) { if (openOnTap) deselect(); return; }
+  grabs.set(ctrl, { yaw: Math.atan2(dir.x, -dir.z), pitch: Math.asin(dir.y), moved: 0, obj: hit.object, openOnTap });
+}
+function grabEnd(ctrl) {
+  const g = grabs.get(ctrl);
+  if (!g) return;
+  grabs.delete(ctrl);
+  idleUntil = performance.now() + 2500;
+  if (g.openOnTap && g.moved < 0.04) openFor(g.obj);
+}
+function grabUpdate() {
+  grabs.forEach((g, ctrl) => {
+    const d = rayDir(ctrl), yaw = Math.atan2(d.x, -d.z), pitch = Math.asin(d.y);
+    let dy = yaw - g.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const dp = pitch - g.pitch;
+    g.yaw = yaw; g.pitch = pitch; g.moved += Math.abs(dy) + Math.abs(dp);
+    if (g.moved >= 0.04) {
+      spin.y += dy * 2.5;
+      spin.x = Math.max(-1.2, Math.min(1.2, spin.x - dp * 2.5));
+    }
+  });
+}
+["ctrlL", "ctrlR"].forEach(id => {
+  const el = $(id);
+  el.addEventListener("triggerdown", () => grabStart(el, true));
+  el.addEventListener("triggerup", () => grabEnd(el));
+  el.addEventListener("gripdown", () => grabStart(el, false));
+  el.addEventListener("gripup", () => grabEnd(el));
+});
+
+const rigPos = $("rig").object3D.position, hudPos = $("vrUI").object3D.position;
+
+// Левый стик (в эмуляторе это клавиши W A S D): ходить относительно направления взгляда
+const fwd = new THREE.Vector3();
+function walk(dt) {
+  const rig = $("rig").object3D;
+  scene.camera.getWorldDirection(fwd);
+  fwd.y = 0;
+  if (fwd.lengthSq() < 1e-6) return;
+  fwd.normalize();
+  const k = 1.6 * dt;
+  rig.position.x += (fwd.x * -stickL.y - fwd.z * stickL.x) * k;
+  rig.position.z += (fwd.z * -stickL.y + fwd.x * stickL.x) * k;
+  const r = Math.hypot(rig.position.x, rig.position.z + 3);   // не уходим далеко от модели
+  if (r > 4.5) { const f = 4.5 / r; rig.position.x *= f; rig.position.z = (rig.position.z + 3) * f - 3; }
+}
+
+// В шлеме: правый стик влево-вправо вращает модель, вперёд-назад приближает и отдаляет
+const stickL = { x: 0, y: 0 }, stickR = { x: 0, y: 0 };
+[["ctrlL", stickL], ["ctrlR", stickR]].forEach(([id, st]) =>
+  $(id).addEventListener("thumbstickmoved", e => {
+    st.x = Math.abs(e.detail.x) > 0.2 ? e.detail.x : 0;
+    st.y = Math.abs(e.detail.y) > 0.2 ? e.detail.y : 0;
+  }));
+
+// Автовращение и пульсация меток
+let lastT = performance.now();
+(function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  if (stickR.x || stickR.y) { spin.y += stickR.x * dt * 2; zoomBy(stickR.y * dt * 1.5); idleUntil = now + 2500; }
+  if (stickL.x || stickL.y) walk(dt);
+  hudPos.x = rigPos.x; hudPos.z = rigPos.z;   // панели идут за зрителем, но не поворачиваются вместе с ним
+  if (current) {
+    if (grabs.size) { grabUpdate(); idleUntil = now + 2500; }
+    if (!busy && !pointers.size && !grabs.size && now > idleUntil && !selected) spin.y += dt * (2 * Math.PI / 20);
+    current.wrap.object3D.rotation.set(spin.x, spin.y, 0);
+    current.pins.forEach(p => {
+      p.el.object3D.scale.setScalar((selected === p.part ? 1.7 : 1) * (1 + 0.15 * Math.sin(now / 300)));
+    });
+  }
+  requestAnimationFrame(loop);
+})(lastT);
+
+/* ===== Звук (синтез в браузере, файлы не нужны) ===== */
+let actx = null, master = null, soundOn = true;
+const ambOsc = [], BASE = [220, 196, 165, 147, 110];
+function audioInit() {
+  if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    master = actx.createGain(); master.gain.value = soundOn ? 0.5 : 0; master.connect(actx.destination);
+    const pad = actx.createGain(); pad.gain.value = 0.05; pad.connect(master);
+    [1, 1.5].forEach((m, k) => {                 // два тихих тона: основной и квинта
+      const o = actx.createOscillator(); o.type = "sine"; o.frequency.value = BASE[0] * m; o.detune.value = k ? 6 : -6;
+      o.connect(pad); o.start(); ambOsc.push([o, m]);
+    });
+    const lfo = actx.createOscillator(), lg = actx.createGain();
+    lfo.frequency.value = 0.12; lg.gain.value = 0.03; lfo.connect(lg); lg.connect(pad.gain); lfo.start();
+    ambient(i);
+  } catch (e) { console.warn("Звук недоступен", e); }
+}
+function ambient(k) {                            // чем глубже уровень, тем ниже фон
+  if (!actx) return;
+  ambOsc.forEach(([o, m]) => o.frequency.setTargetAtTime(BASE[k] * m, actx.currentTime, 0.8));
+}
+function tone(f, dur, type, vol, delay) {
+  if (!actx) return;
+  const t = actx.currentTime + (delay || 0), o = actx.createOscillator(), g = actx.createGain();
+  o.type = type || "sine"; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol || 0.15, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+function whoosh(dive) {
+  if (!actx) return;
+  const len = Math.floor(actx.sampleRate * 1.6), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let k = 0; k < len; k++) d[k] = Math.random() * 2 - 1;
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const f = actx.createBiquadFilter(), g = actx.createGain(), t = actx.currentTime;
+  f.type = "bandpass"; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(dive ? 300 : 2400, t); f.frequency.exponentialRampToValueAtTime(dive ? 2400 : 300, t + 1.1);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.35, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t);
+}
+function setSound(on) {
+  soundOn = on;
+  if (master) master.gain.value = on ? 0.5 : 0;
+  $("soundBtn").textContent = "Звук: " + (on ? "вкл" : "выкл");
+  $("soundBtn").setAttribute("aria-pressed", on);
+}
+$("soundBtn").onclick = () => { audioInit(); setSound(!soundOn); };
+
+/* ===== Счётчик изученного ===== */
+const seen = new Set();
+const TOTAL = LEVELS.reduce((n, L) => n + (L.parts ? L.parts.length : 0), 0);
+function updateProgress() { $("progress").textContent = "Изучено " + seen.size + " из " + TOTAL; }
+function markSeen(part) {
+  const L = LEVELS[i];
+  if (!L.parts || !L.parts.includes(part)) return;
+  seen.add(i + ":" + part.title);
+  updateProgress();
+  [...$("parts").children].forEach(c => { if (c.dataset.t === part.title) c.classList.add("seen"); });
+  drawVR(L);
+}
+
+/* ===== Стартовый экран и предзагрузка моделей ===== */
+let started = false;
+function startApp() {
+  if (started) return;
+  started = true;
+  document.body.classList.add("started");
+  audioInit(); whoosh(true);
+  const S = stage.object3D.scale;
+  tween(700, t => S.setScalar(0.4 + 0.6 * ease.out(t))).then(() => S.setScalar(1));
+}
+$("startBtn").onclick = startApp;
+async function preload() {
+  const bar = $("startBar"), note = $("startNote"), top = $("loadbar"), n = LEVELS.length;
+  let doneCount = 0;
+  const setP = frac => {
+    const p = Math.min(1, (doneCount + frac) / n) * 100;
+    bar.style.width = p + "%"; top.style.width = p + "%";
+    note.textContent = "Загрузка моделей: " + doneCount + " из " + n;
+  };
+  setP(0);
+  for (let k = 0; k < n; k++) {
+    try {
+      const r = await fetch(LEVELS[k].model);
+      const total = +r.headers.get("content-length") || 0;
+      if (r.body && total) {
+        const rd = r.body.getReader();
+        let got = 0;
+        for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; setP(got / total); }
+      } else await r.arrayBuffer();
+    } catch (e) { console.warn("Предзагрузка не удалась:", LEVELS[k].model, e); }
+    doneCount++; setP(0);
+    if (k === 0) $("startBtn").disabled = false;     // «Начать» доступна, когда готов первый уровень
+  }
+  note.textContent = "Все модели загружены";
+  top.style.opacity = 0;
+}
+preload();
+
+/* ===== Источники ===== */
+const SOURCES = [
+  ["Модель «Человек»", "Автор: ____ · Источник: ____ · Лицензия: ____"],
+  ["Модель «Клетка»", "Автор: ____ · Источник: ____ · Лицензия: ____"],
+  ["Модель «Митохондрия»", "Автор: ____ · Источник: ____ · Лицензия: ____"],
+  ["Модель «ДНК»", "Автор: ____ · Источник: ____ · Лицензия: ____"],
+  ["Модель «Атом»", "Автор: ____ · Источник: ____ · Лицензия: ____"],
+  ["Фон уровня «Человек»", "Фото: Trnava University, Unsplash (размыто и перекрашено). Лицензия Unsplash."],
+  ["Остальные фоны", "Изображения: ____ (укажи источник или «создано с помощью ИИ»)"],
+  ["Научные факты в описаниях", "Учебники и справочники по биологии и физике: ____ (укажи конкретные)"],
+  ["Технологии", "A-Frame (aframe.io), WebXR, three.js. Звук синтезируется в браузере."]
+];
+const SOURCES_VR = "Модели: Sketchfab и другие, авторы указаны на странице «Источники» в обычном браузере. Фон «Человек»: Trnava University, Unsplash. Технологии: A-Frame, WebXR.";
+$("srcList").innerHTML = SOURCES.map(s => "<li><b>" + s[0] + "</b><span>" + s[1] + "</span></li>").join("");
+function openSources() {
+  if (scene.is("vr-mode")) select({ title: "Источники", text: SOURCES_VR });
+  else $("sources").hidden = false;
+}
+$("srcBtn").onclick = openSources;
+$("srcClose").onclick = () => { $("sources").hidden = true; };
+$("sources").addEventListener("click", e => { if (e.target === $("sources")) $("sources").hidden = true; });
+
+/* ===== Викторина (на экране и в VR) ===== */
+const QUIZ = [
+  { q: "Сколько примерно клеток в теле взрослого человека?", a: ["Около 37 миллиардов", "Около 37 триллионов", "Около 370 тысяч", "Около 37 миллионов"], c: 1,
+    why: "По современным оценкам, в теле взрослого человека около 37 триллионов клеток." },
+  { q: "Какой органоид вырабатывает АТФ, то есть энергию для клетки?", a: ["Ядро", "Аппарат Гольджи", "Центросома", "Митохондрия"], c: 3,
+    why: "Митохондрии называют энергостанциями клетки." },
+  { q: "Где в клетке хранится основная ДНК?", a: ["В ядре", "В рибосомах", "В аппарате Гольджи", "В клеточной мембране"], c: 0,
+    why: "Основная ДНК находится в ядре. Небольшая собственная ДНК есть ещё в митохондриях." },
+  { q: "Какие основания в ДНК соединяются в пары?", a: ["A с T и G с C", "A с G и T с C", "A с C и G с T", "A с A и T с T"], c: 0,
+    why: "Аденин (A) всегда стоит напротив тимина (T), а гуанин (G) напротив цитозина (C)." },
+  { q: "Что определяет, какой это химический элемент?", a: ["Число нейтронов", "Число протонов", "Размер атома", "Цвет вещества"], c: 1,
+    why: "Элемент определяется числом протонов в ядре." },
+  { q: "Сколько электронов помещается на первом уровне атома?", a: ["Восемь", "Один", "Два", "Восемнадцать"], c: 2,
+    why: "На первом, самом близком к ядру уровне помещается не больше двух электронов." }
+];
+const quiz = { open: false, i: 0, score: 0, answered: -1, done: false };
+function quizMessage() {
+  const r = quiz.score / QUIZ.length;
+  if (r >= 0.83) return "Отличный результат! Тема усвоена.";
+  if (r >= 0.5) return "Хорошо, но есть что повторить. Загляни в описания частей ещё раз.";
+  return "Стоит пройти путешествие ещё раз и внимательнее прочитать описания.";
+}
+function quizOpen() {
+  deselect();
+  Object.assign(quiz, { open: true, i: 0, score: 0, answered: -1, done: false });
+  renderQuiz();
+}
+function quizClose() { if (!quiz.open) return; quiz.open = false; renderQuiz(); }
+function quizAnswer(k) {
+  if (!quiz.open || quiz.done || quiz.answered >= 0) return;
+  quiz.answered = k;
+  if (k === QUIZ[quiz.i].c) { quiz.score++; tone(660, 0.15, "sine", 0.15); tone(880, 0.25, "sine", 0.15, 0.13); }
+  else tone(180, 0.3, "triangle", 0.2);
+  renderQuiz();
+}
+function quizNext() {
+  if (!quiz.open) return;
+  if (quiz.done) Object.assign(quiz, { i: 0, score: 0, answered: -1, done: false });
+  else if (quiz.answered < 0) return;
+  else if (quiz.i < QUIZ.length - 1) { quiz.i++; quiz.answered = -1; }
+  else quiz.done = true;
+  renderQuiz();
+}
+function renderQuiz() {
+  $("quiz").hidden = !quiz.open;
+  if (quiz.open) {
+    const Q = QUIZ[quiz.i];
+    $("quizA").innerHTML = "";
+    if (quiz.done) {
+      $("quizStep").textContent = "Результат";
+      $("quizQ").textContent = "Верно: " + quiz.score + " из " + QUIZ.length;
+      $("quizFb").textContent = quizMessage();
+      $("quizNext").hidden = false; $("quizNext").textContent = "Пройти ещё раз";
+      $("quizHome").hidden = false;
+    } else {
+      $("quizStep").textContent = "Вопрос " + (quiz.i + 1) + " из " + QUIZ.length;
+      $("quizQ").textContent = Q.q;
+      Q.a.forEach((txt, k) => {
+        const b = document.createElement("button");
+        b.className = "ans" + (quiz.answered < 0 ? "" : k === Q.c ? " ok" : k === quiz.answered ? " bad" : "");
+        b.textContent = txt; b.disabled = quiz.answered >= 0;
+        b.onclick = () => quizAnswer(k);
+        $("quizA").appendChild(b);
+      });
+      $("quizFb").textContent = quiz.answered < 0 ? "" : (quiz.answered === Q.c ? "Верно! " : "Не совсем. ") + Q.why;
+      $("quizNext").hidden = quiz.answered < 0;
+      $("quizNext").textContent = quiz.i === QUIZ.length - 1 ? "Результат" : "Дальше";
+      $("quizHome").hidden = true;
+    }
+  }
+  drawQuizVR();
+}
+const VR_A_Y = [1.32, 1.04, 0.76, 0.48];
+function drawAnswerVR(el, text, state) {
+  setTex(el, makeCanvas(1280, 176, (g, w, h) => {
+    roundRect(g, w, h, 36, state === "ok" ? "#1f6b4a" : state === "bad" ? "#7a2a2a" : "#1d3345");
+    g.textAlign = "left"; g.fillStyle = state === "dim" ? "#93a9b6" : "#e9f1f5"; g.font = "46px system-ui, sans-serif";
+    g.fillText(text, 48, 110);
+  }));
+}
+function drawQuizVR() {
+  $("vrQuiz").object3D.position.y = quiz.open ? 0 : -100;
+  if (!quiz.open) return;
+  const Q = QUIZ[quiz.i];
+  setTex($("vrQQ"), makeCanvas(1408, 640, (g, w, h) => {
+    roundRect(g, w, h, 36, "rgba(8,20,31,.93)");
+    g.textAlign = "left";
+    if (quiz.done) {
+      g.fillStyle = "#f2b94b"; g.font = "600 70px Georgia, serif"; g.fillText("Результат", 60, 110);
+      g.fillStyle = "#e9f1f5"; g.font = "56px system-ui, sans-serif"; g.fillText("Верно: " + quiz.score + " из " + QUIZ.length, 60, 220);
+      g.font = "44px system-ui, sans-serif"; wrapText(g, quizMessage(), 60, 310, w - 120, 58);
+    } else {
+      g.fillStyle = "#f2b94b"; g.font = "34px system-ui, sans-serif"; g.fillText("Вопрос " + (quiz.i + 1) + " из " + QUIZ.length, 60, 70);
+      g.fillStyle = "#e9f1f5"; g.font = "600 48px system-ui, sans-serif"; wrapText(g, Q.q, 60, 140, w - 120, 60);
+      if (quiz.answered >= 0) {
+        const ok = quiz.answered === Q.c;
+        g.fillStyle = ok ? "#6fd3a0" : "#ef8b8b"; g.font = "600 40px system-ui, sans-serif";
+        g.fillText(ok ? "Верно!" : "Не совсем. Правильно: " + Q.a[Q.c], 60, 380);
+        g.fillStyle = "#e9f1f5"; g.font = "36px system-ui, sans-serif"; wrapText(g, Q.why, 60, 450, w - 120, 48);
+      }
+    }
+  }));
+  for (let k = 0; k < 4; k++) {
+    const el = $("vrA" + k);
+    el.object3D.position.y = quiz.done ? -100 : VR_A_Y[k];
+    if (!quiz.done) drawAnswerVR(el, Q.a[k], quiz.answered < 0 ? "" : k === Q.c ? "ok" : k === quiz.answered ? "bad" : "dim");
+  }
+  const showNext = quiz.done || quiz.answered >= 0;
+  $("vrQNext").object3D.position.y = showNext ? 0.16 : -100;
+  drawButton($("vrQNext"), quiz.done ? "Ещё раз" : quiz.i === QUIZ.length - 1 ? "Результат" : "Дальше", "#f2b94b", "#1b1405");
+}
+setTex($("vrQClose"), makeCanvas(160, 160, (g, w, h) => {
+  roundRect(g, w, h, 40, "#1d3345");
+  g.textAlign = "center"; g.fillStyle = "#e9f1f5"; g.font = "600 100px system-ui, sans-serif"; g.fillText("×", w / 2, 112);
+}));
+for (let k = 0; k < 4; k++) $("vrA" + k).addEventListener("click", () => quizAnswer(k));
+$("vrQNext").addEventListener("click", quizNext);
+$("vrQClose").addEventListener("click", quizClose);
+$("quizNext").onclick = quizNext;
+$("quizClose").onclick = quizClose;
+$("quizHome").onclick = () => { quizClose(); go(0); };
+$("quizBtn").onclick = quizOpen;
+$("vrQuizBtn").addEventListener("click", quizOpen);
+$("vrSrcBtn").addEventListener("click", openSources);
+drawButton($("vrQuizBtn"), "Викторина", "#1d3345", "#e9f1f5");
+drawButton($("vrSrcBtn"), "Источники", "#1d3345", "#e9f1f5");
+updateProgress();
+
+show(0);
+</script>
+</body>
+</html>
